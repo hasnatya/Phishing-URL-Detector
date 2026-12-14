@@ -37,6 +37,7 @@ FEATURE_COLUMNS = [
     "HasEncodedChar"
 ]
 
+
 SUSPICIOUS_WORDS = [
     "login", "verify", "verification", "account",
     "secure", "update", "password", "signin",
@@ -48,68 +49,128 @@ SUSPICIOUS_WORDS = [
 @lru_cache(maxsize=1)
 def suffix_rules():
     path = Path(__file__).parent / "assets" / "public_suffix_list.dat.gz"
+
     with gzip.open(path, "rt", encoding="utf-8") as source:
-        return {rule.encode("idna").decode("ascii").lower()
-                for line in takewhile(lambda line: "===END ICANN DOMAINS===" not in line, source)
-                if (rule := line.strip()) and not rule.startswith("//")}
+        return {
+            rule.encode("idna").decode("ascii").lower()
+            for line in takewhile(
+                lambda line: "===END ICANN DOMAINS===" not in line,
+                source
+            )
+            if (rule := line.strip()) and not rule.startswith("//")
+        }
 
 
 def domain_parts(host):
     try:
         ip = ipaddress.ip_address(host)
         return str(ip), 0, 0, True
+
     except ValueError:
         pass
+
     try:
         host = host.encode("idna").decode("ascii").lower()
+
     except UnicodeError as error:
         raise ValueError("Nama domain tidak valid.") from error
+
     labels = host.split(".")
-    valid_label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
-    if (len(host) > 253 or len(labels) < 2 or labels[-1].isdigit()
-            or any(not re.fullmatch(valid_label, label) for label in labels)):
-        raise ValueError("Masukkan nama domain lengkap atau alamat IP yang valid.")
+    valid_label = r"[a-z0-9]\(?:[a-z0-9-]{0,61}[a-z0-9])?"
+
+    if (
+        len(host) > 253
+        or len(labels) < 2
+        or labels[-1].isdigit()
+        or any(
+            not re.fullmatch(valid_label, label)
+            for label in labels
+        )
+    ):
+        raise ValueError(
+            "Masukkan nama domain lengkap atau alamat IP yang valid."
+        )
+
     rules = suffix_rules()
     size = 1
+
     for index in range(len(labels)):
         tail = ".".join(labels[index:])
+
         if "!" + tail in rules:
             size = len(labels) - index - 1
             break
+
         if tail in rules:
             size = max(size, len(labels) - index)
+
         if index and "*." + tail in rules:
             size = max(size, len(labels) - index + 1)
+
     if len(labels) <= size:
         return host, 0, len(labels[-1]), False
-    return ".".join(labels[-size-1:]), len(labels)-size-1, len(labels[-1]), False
+
+    return (
+        ".".join(labels[-size-1:]),
+        len(labels) - size - 1,
+        len(labels[-1]),
+        False
+    )
 
 
 def normalize_url(url):
     url = str(url).strip()
-    if not url or any(c.isspace() or ord(c) < 32 for c in url) or chr(92) in url:
+
+    if (
+        not url
+        or any(c.isspace() or ord(c) < 32 for c in url)
+        or chr(92) in url
+    ):
         raise ValueError("Masukkan satu URL tanpa spasi.")
+
     if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", url):
         url = "http://" + url
+
     try:
         parsed = urlparse(url)
         host = parsed.hostname
         port = parsed.port
+
     except ValueError as error:
         raise ValueError("Hostname atau port tidak valid.") from error
+
     if parsed.scheme not in {"http", "https"} or not host:
-        raise ValueError("Gunakan URL web HTTP atau HTTPS dengan hostname lengkap.")
+        raise ValueError(
+            "Gunakan URL web HTTP atau HTTPS dengan hostname lengkap."
+        )
+
     authority = parsed.netloc.rsplit("@", 1)[-1]
-    if authority.endswith(":") or port == 0 or (authority.startswith("[") and
-            not re.fullmatch(r"\[[^\]]+\](?::[0-9]+)?", authority)):
+
+    if (
+        authority.endswith(":")
+        or port == 0
+        or (
+            authority.startswith("[")
+            and not re.fullmatch(
+                r"\[[^\]]+\](?::[0-9]+)?",
+                authority
+            )
+        )
+    ):
         raise ValueError("Hostname atau port tidak valid.")
+
     return url, parsed
 
 
 def analyze_url(url):
     url, parsed = normalize_url(url)
+
     hostname = parsed.hostname.lower().removesuffix(".")
-    group, subdomain_count, tld_length, is_domain_ip = domain_parts(hostname)
+
+    group, subdomain_count, tld_length, is_domain_ip = domain_parts(
+        hostname
+    )
+
     letters = len(re.findall(r"[a-zA-Z]", url))
     digits = len(re.findall(r"[0-9]", url))
 
