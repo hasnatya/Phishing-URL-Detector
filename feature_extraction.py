@@ -76,7 +76,7 @@ def domain_parts(host):
         raise ValueError("Nama domain tidak valid.") from error
 
     labels = host.split(".")
-    valid_label = r"[a-z0-9]\(?:[a-z0-9-]{0,61}[a-z0-9])?"
+    valid_label = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
 
     if (
         len(host) > 253
