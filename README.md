@@ -6,11 +6,6 @@ Dibangun dengan **Python, Streamlit, scikit-learn, dan pandas**. Secara default 
 
 > ⚠️ Aplikasi menganalisis **teks URL saja**. Aplikasi **tidak mengunjungi situs tujuan**, tidak membaca isi halaman, dan tidak memeriksa sertifikat atau umur domain.
 
-<p align="center">
-  <img src="docs/evaluasi-domain-baru.png" alt="Halaman Evaluasi Model pada skenario Domain baru" width="900">
-</p>
-<p align="center"><em>Halaman Evaluasi Model (skenario Domain baru, model yang dipakai pada halaman deteksi).</em></p>
-
 ---
 
 ## 📑 Daftar Isi
