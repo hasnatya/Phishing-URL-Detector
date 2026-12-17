@@ -1,278 +1,57 @@
 # 🛡️ Phishing URL Detector
 
-Aplikasi web untuk **mendeteksi URL phishing menggunakan Machine Learning (Random Forest)**. Pengguna memasukkan sebuah URL, lalu aplikasi mengekstraksi fitur dari URL tersebut dan memprediksi apakah URL itu **phishing** atau **legitimate**. Aplikasi juga memiliki halaman **Evaluasi Model** yang menampilkan kinerja model secara transparan.
+Aplikasi web untuk **mendeteksi URL phishing dengan Machine Learning (Random Forest)**. Pengguna memasukkan sebuah URL, aplikasi mengekstraksi **25 fitur** dari teks URL tersebut, lalu model memprediksi apakah URL itu **Phishing** atau **Legitimate** beserta skor probabilitasnya. Aplikasi juga memiliki halaman **Evaluasi Model** yang menampilkan kinerja model secara transparan.
 
-Aplikasi dibangun dengan **Streamlit** dan berjalan secara default di `http://localhost:8501`.
+Dibangun dengan **Python, Streamlit, scikit-learn, dan pandas**. Secara default berjalan di `http://localhost:8501`.
+
+> ⚠️ Aplikasi menganalisis **teks URL saja**. Aplikasi **tidak mengunjungi situs tujuan**, tidak membaca isi halaman, dan tidak memeriksa sertifikat atau umur domain.
+
+<p align="center">
+  <img src="docs/evaluasi-domain-baru.png" alt="Halaman Evaluasi Model pada skenario Domain baru" width="900">
+</p>
+<p align="center"><em>Halaman Evaluasi Model (skenario Domain baru, model yang dipakai pada halaman deteksi).</em></p>
 
 ---
 
 ## 📑 Daftar Isi
 
-1. [Latar Belakang](#-latar-belakang)
-2. [Fitur Aplikasi](#-fitur-aplikasi)
-3. [Cara Kerja Sistem](#-cara-kerja-sistem)
-4. [Fitur (Feature) yang Digunakan Model](#-fitur-feature-yang-digunakan-model)
-5. [Algoritma: Random Forest](#-algoritma-random-forest)
-6. [Dataset dan Pembagian Data](#-dataset-dan-pembagian-data)
-7. [Skenario Evaluasi](#-skenario-evaluasi)
-8. [Hasil Evaluasi](#-hasil-evaluasi)
-9. [Cara Membaca Confusion Matrix](#-cara-membaca-confusion-matrix)
-10. [Cara Membaca Feature Importance](#-cara-membaca-feature-importance)
-11. [Struktur Proyek](#-struktur-proyek)
-12. [Instalasi](#-instalasi)
-13. [Cara Menjalankan](#-cara-menjalankan)
-14. [Cara Menggunakan Aplikasi](#-cara-menggunakan-aplikasi)
-15. [Melatih Ulang Model](#-melatih-ulang-model)
-16. [Keterbatasan](#-keterbatasan)
-17. [Pengembangan Selanjutnya](#-pengembangan-selanjutnya)
-
----
-
-## Latar Belakang
-
-**Phishing** adalah serangan siber yang menipu korban agar mengunjungi situs palsu yang meniru situs resmi (bank, e-commerce, media sosial, dan sebagainya) untuk mencuri data sensitif seperti kata sandi, nomor kartu, atau OTP.
-
-Pendekatan klasik berupa *blacklist* (daftar URL berbahaya) tidak mampu mengenali URL phishing yang baru dibuat. Proyek ini memakai pendekatan **berbasis pembelajaran mesin**: model belajar pola struktural dari URL (panjang, jumlah angka, penggunaan HTTPS, jumlah subdomain, dan lain-lain) sehingga dapat memprediksi URL yang **belum pernah dilihat sebelumnya**.
-
+1. [Fitur Aplikasi](#-fitur-aplikasi)
+2. [Struktur Proyek](#-struktur-proyek)
+3. [Instalasi](#-instalasi)
+4. [Cara Menjalankan](#-cara-menjalankan)
+5. [Cara Kerja Sistem (Alur Lengkap)](#-cara-kerja-sistem-alur-lengkap)
+6. [Ekstraksi Fitur: 25 Fitur Dijelaskan](#-ekstraksi-fitur-25-fitur-dijelaskan)
+7. [Validasi URL](#-validasi-url)
+8. [Pipeline Pelatihan Model](#-pipeline-pelatihan-model)
+9. [Skenario Evaluasi](#-skenario-evaluasi)
+10. [Hasil Evaluasi](#-hasil-evaluasi)
+11. [Cara Membaca Hasil Evaluasi](#-cara-membaca-hasil-evaluasi)
+12. [Cara Kerja Halaman Aplikasi](#-cara-kerja-halaman-aplikasi)
+13. [Penjelasan Setiap File](#-penjelasan-setiap-file)
+14. [Pemecahan Masalah](#-pemecahan-masalah)
+15. [Keterbatasan](#-keterbatasan)
+16. [Pengembangan Selanjutnya](#-pengembangan-selanjutnya)
 ---
 
 ## Fitur Aplikasi
 
-Aplikasi memiliki dua halaman yang dapat dipilih dari sidebar:
+Dua halaman, dipilih dari sidebar:
 
 ### 1. Deteksi URL
-- Input URL yang ingin diperiksa.
-- Ekstraksi fitur dari URL secara otomatis.
-- Prediksi model: **Phishing** atau **Legitimate**.
-- Model yang dipakai pada halaman ini adalah model skenario **Domain baru** (lihat [Skenario Evaluasi](#-skenario-evaluasi)).
+- Kolom input URL dan tombol **Periksa URL**.
+- Kartu hasil: **"Berpotensi phishing"** atau **"Tidak terindikasi phishing"**, lengkap dengan hostname dan **skor model** (probabilitas Legitimate dan Phishing).
+- **Detail analisis URL**: panjang URL, jumlah subdomain, penggunaan HTTPS, ada tidaknya angka, tanda hubung di hostname, dan jumlah kata dalam daftar pemantauan.
+- **Lihat semua 25 fitur**: tabel nilai seluruh fitur yang dimasukkan ke model.
+- **Visualisasi hasil** (grafik cincin) dan **Tips keamanan**.
+- Pesan peringatan yang jelas bila URL tidak valid.
 
 ### 2. Evaluasi Model
-- Menampilkan status **"Model siap digunakan"**.
-- Pilihan **Skenario evaluasi**: *Domain baru* dan *Acak berstrata*.
-- Empat kartu metrik: **Accuracy, Precision phishing, Recall phishing, F1-score phishing**.
-- **Confusion matrix** interaktif.
-- **Feature importance** (8 fitur dengan kontribusi global tertinggi).
-- **Ringkasan evaluasi** (berapa phishing terdeteksi dan terlewat).
-- **Pembagian data** (jumlah data latih dan uji, serta pengecekan tumpang-tindih domain).
-
----
-
-## Cara Kerja Sistem
-
-Alur kerja secara menyeluruh:
-
-```
-URL dari pengguna
-      │
-      ▼
-┌──────────────────────┐
-│ 1. Parsing URL       │  memecah URL: skema, domain, subdomain, path, query
-└──────────┬───────────┘
-           ▼
-┌──────────────────────┐
-│ 2. Ekstraksi fitur   │  menghitung fitur numerik/biner dari URL
-└──────────┬───────────┘
-           ▼
-┌──────────────────────┐
-│ 3. Model Random      │  banyak pohon keputusan memberi "suara"
-│    Forest            │
-└──────────┬───────────┘
-           ▼
-┌──────────────────────┐
-│ 4. Hasil prediksi    │  Phishing / Legitimate
-└──────────────────────┘
-```
-
-**Langkah demi langkah:**
-
-1. **Input.** Pengguna memasukkan URL pada halaman *Deteksi URL*.
-2. **Parsing.** URL dipecah menjadi komponen-komponennya: protokol (`http`/`https`), domain, subdomain, path, dan parameter.
-3. **Ekstraksi fitur.** Dari komponen tersebut dihitung fitur-fitur seperti panjang URL, panjang domain, jumlah dan rasio digit, jumlah karakter khusus, ada tidaknya tanda hubung (`-`), jumlah subdomain, serta apakah URL memakai HTTPS.
-4. **Prediksi.** Vektor fitur dimasukkan ke model Random Forest yang telah dilatih. Setiap pohon memberi suara, dan kelas dengan suara terbanyak menjadi hasil akhir.
-5. **Output.** Aplikasi menampilkan hasil klasifikasi kepada pengguna.
-
-> Penting: model hanya menganalisis **bentuk/struktur URL**. Model tidak membuka halaman web dan tidak memeriksa isi situs. `
-
----
-
-## Fitur (Feature) yang Digunakan Model
-
-Dari halaman evaluasi, delapan fitur dengan kontribusi global tertinggi adalah sebagai berikut.
-
-| Fitur | Arti |
-|---|---|
-| `IsHTTPS` | Apakah URL memakai protokol HTTPS (1 = ya, 0 = tidak) |
-| `DomainLength` | Panjang nama domain (jumlah karakter) |
-| `DegitRatioInURL` | Rasio digit terhadap seluruh karakter URL |
-| `NoOfDegitsInURL` | Jumlah karakter digit (angka) dalam URL |
-| `NoOfOtherSpecialCharsInURL` | Jumlah karakter khusus lain dalam URL (di luar karakter yang dihitung terpisah) |
-| `URLLength` | Panjang total URL |
-| `HasHyphen` | Apakah URL mengandung tanda hubung `-` |
-| `NoOfSubDomain` | Jumlah subdomain |
-| `NoOfLettersInURL` | Jumlah huruf dalam URL |
-
-> Nama fitur seperti `DegitRatioInURL` dan `NoOfDegitsInURL` ditulis apa adanya sesuai nama kolom pada aplikasi (ejaan *Degit* mengikuti sumber data).
-
-**Intuisi mengapa fitur ini berguna:**
-
-- **HTTPS:** pada data ini, status HTTPS menjadi pembeda paling kuat (kontribusi ±37%).
-- **Panjang dan jumlah digit:** URL phishing sering panjang, penuh angka acak, atau meniru domain asli dengan tambahan karakter.
-- **Tanda hubung dan subdomain:** teknik umum untuk meniru nama merek, misalnya `bank-login-secure.contoh.com`.
-
----
-
-## Algoritma: Random Forest
-
-**Random Forest** adalah metode *ensemble learning* yang membangun banyak **pohon keputusan (decision tree)**, masing-masing dilatih pada sampel data dan subset fitur yang berbeda. Hasil akhir ditentukan lewat **voting mayoritas**.
-
-Alasan memilih Random Forest:
-
-- Tahan terhadap *overfitting* dibanding satu pohon keputusan.
-- Mampu menangani fitur numerik dan biner sekaligus.
-- Memberikan **feature importance** sehingga model dapat dijelaskan.
-- Cepat saat prediksi, cocok untuk aplikasi interaktif.
-
----
-
-## Dataset dan Pembagian Data
-
-Pada skenario **Domain baru**, pembagian data adalah:
-
-| Bagian | Jumlah URL |
-|---|---|
-| Data latih | **296.176** |
-| Data uji | **47.074** |
-| **Total** | **343.250** |
-
-Komposisi data uji (dari confusion matrix):
-
-| Kelas | Jumlah di data uji |
-|---|---|
-| Phishing | 20.104 |
-| Legitimate | 26.970 |
-
-Dan **jumlah domain yang muncul di kedua kelompok (latih dan uji) = 0**. Artinya tidak ada kebocoran data (*data leakage*) antar domain.
-
-`[ISI: nama dan sumber dataset, link unduhan, cara pelabelan, proses pembersihan data (duplikat, nilai kosong), dan kolom yang dipakai]`
-
----
-
-## Skenario Evaluasi
-
-Halaman Evaluasi Model menyediakan dua skenario yang menjawab pertanyaan berbeda.
-
-### 1. Domain baru (model yang dipakai pada halaman Deteksi)
-
-Data dibagi **berdasarkan domain**: domain yang ada di data uji **tidak pernah muncul** di data latih (terkonfirmasi: *domain yang muncul di kedua kelompok: 0*).
-
-- **Tujuan:** mengukur kemampuan model mengenali phishing pada **domain yang benar-benar baru**, kondisi yang paling mirip dunia nyata.
-- **Sifat:** lebih ketat dan lebih jujur, sehingga angkanya lebih rendah.
-- Model inilah yang digunakan di halaman **Deteksi URL** (tertulis di aplikasi: *"Model yang digunakan pada halaman deteksi"*).
-
-### 2. Acak berstrata (model pembanding)
-
-Data dibagi secara **acak dengan rasio 80:20** dan **berstrata** (proporsi phishing dan legitimate dijaga sama di data latih dan uji).
-
-- **Tujuan:** sebagai **pembanding**. Domain yang sama bisa muncul di data latih dan uji.
-- **Sifat:** angkanya lebih tinggi karena model dapat "mengenali" domain yang pernah dilihat.
-- Tertulis di aplikasi: *"Model pembanding dengan pembagian acak 80:20"*.
-
-> **Mengapa dua skenario?** Skor tinggi pada pembagian acak bisa terlalu optimis. Dengan skenario *Domain baru*, terlihat bahwa performa turun (terutama recall), dan itulah gambaran realistis saat model menghadapi domain asing.
-
----
-
-## Hasil Evaluasi
-
-### Perbandingan metrik
-
-| Metrik | Domain baru | Acak berstrata |
-|---|---|---|
-| **Accuracy** | 96,13% | 98,19% |
-| **Precision phishing** | 99,68% | 99,72% |
-| **Recall phishing** | 91,24% | 96,04% |
-| **F1-score phishing** | 95,27% | 97,85% |
-
-### Confusion matrix
-
-**Skenario Domain baru**
-
-| Aktual \ Prediksi | Phishing | Legitimate |
-|---|---|---|
-| **Phishing** | 18.342 | 1.762 |
-| **Legitimate** | 58 | 26.912 |
-
-**Skenario Acak berstrata**
-
-| Aktual \ Prediksi | Phishing | Legitimate |
-|---|---|---|
-| **Phishing** | 19.308 | 796 |
-| **Legitimate** | 54 | 26.916 |
-
-### Ringkasan evaluasi (Domain baru)
-
-> Dari **20.104** URL phishing pada data uji, **18.342** dikenali dan **1.762** terlewat.
-
-### Feature importance
-
-| Peringkat | Domain baru | Kontribusi | Acak berstrata | Kontribusi |
-|---|---|---|---|---|
-| 1 | IsHTTPS | 37,67% | IsHTTPS | 37,91% |
-| 2 | DomainLength | 8,23% | DomainLength | 9,46% |
-| 3 | DegitRatioInURL | 8,12% | DegitRatioInURL | 7,68% |
-| 4 | NoOfDegitsInURL | 7,70% | NoOfDegitsInURL | 7,49% |
-| 5 | NoOfOtherSpecialCharsInURL | 6,03% | NoOfOtherSpecialCharsInURL | 5,73% |
-| 6 | URLLength | 5,55% | URLLength | 5,51% |
-| 7 | HasHyphen | 5,11% | NoOfSubDomain | 4,92% |
-| 8 | NoOfSubDomain | 4,44% | NoOfLettersInURL | 4,43% |
-
-### Interpretasi hasil
-
-- **Precision phishing sangat tinggi (≈99,7%).** Jika model bilang sebuah URL phishing, hampir pasti benar. *False alarm* sangat sedikit (hanya 58 URL legitimate yang salah ditandai pada skenario Domain baru).
-- **Recall lebih rendah pada Domain baru (91,24%).** Sekitar 8,76% phishing pada domain baru lolos terdeteksi (1.762 dari 20.104). Ini adalah kelemahan utama dan harga dari menguji pada domain yang belum pernah dilihat.
-- **Selisih antar skenario** (accuracy 96,13% vs 98,19%) menunjukkan pembagian acak memberi gambaran yang terlalu optimis.
-- **IsHTTPS mendominasi** (±37–38%) di kedua skenario, sehingga model sangat bergantung pada fitur ini. Lihat bagian [Keterbatasan](#-keterbatasan).
-
----
-
-## Cara Membaca Confusion Matrix
-
-Pada aplikasi, **baris = label asli (aktual)** dan **kolom = prediksi model**.
-
-| Istilah | Arti | Contoh (Domain baru) |
-|---|---|---|
-| **TP** (True Positive) | Phishing, diprediksi phishing | 18.342 |
-| **FN** (False Negative) | Phishing, diprediksi legitimate (**terlewat**) | 1.762 |
-| **FP** (False Positive) | Legitimate, diprediksi phishing (**salah alarm**) | 58 |
-| **TN** (True Negative) | Legitimate, diprediksi legitimate | 26.912 |
-
-Rumus metrik (kelas positif = phishing):
-
-```
-Accuracy  = (TP + TN) / (TP + TN + FP + FN)
-Precision = TP / (TP + FP)
-Recall    = TP / (TP + FN)
-F1-score  = 2 × (Precision × Recall) / (Precision + Recall)
-```
-
-Contoh perhitungan skenario **Domain baru**:
-
-```
-Accuracy  = (18.342 + 26.912) / 47.074 = 96,13%
-Precision = 18.342 / (18.342 + 58)     = 99,68%
-Recall    = 18.342 / (18.342 + 1.762)  = 91,24%
-F1-score  = 2 × (0,9968 × 0,9124) / (0,9968 + 0,9124) = 95,27%
-```
-
----
-
-## Cara Membaca Feature Importance
-
-*Feature importance* menunjukkan **seberapa besar kontribusi tiap fitur** terhadap keputusan model secara keseluruhan (global). Semua kontribusi dijumlahkan menjadi 100%.
-
-- Makin tinggi persentase, makin sering dan makin efektif fitur tersebut dipakai pohon-pohon untuk memisahkan phishing dari legitimate.
-- Ini **bukan** penjelasan untuk satu URL tertentu, melainkan gambaran umum perilaku model.
-- Aplikasi hanya menampilkan **delapan fitur teratas**.
-- Importance tidak menyatakan arah hubungan (apakah fitur membuat URL lebih mungkin phishing atau legitimate).
+- Pilihan skenario: **Domain baru** atau **Acak berstrata**.
+- Empat kartu metrik: Accuracy, Precision phishing, Recall phishing, F1-score phishing.
+- **Confusion matrix**.
+- **Feature importance** (8 fitur teratas).
+- **Ringkasan evaluasi** dan **Pembagian data** (jumlah latih, uji, dan tumpang-tindih domain).
+- **Rincian pembersihan dataset** (berapa baris dibuang dan alasannya).
 
 ---
 
@@ -280,25 +59,39 @@ F1-score  = 2 × (0,9968 × 0,9124) / (0,9968 + 0,9124) = 95,27%
 
 ```
 Phishing-URL-Detector/
-├── app.py                  
-├── requirements.txt       
-├── data/                  
-├── models/               
-├── notebooks/            
-├── assets/                
-└── README.md
+├── app.py                        # Aplikasi Streamlit (2 halaman)
+├── feature_extraction.py         # Validasi URL + ekstraksi 25 fitur (dipakai app & training)
+├── train_model.py                # Pembersihan data, pelatihan, evaluasi, ekspor laporan
+├── inspect_dataset.py            # Inspeksi cepat dataset (ukuran, missing, duplikat, label)
+├── requirements.txt              # [ISI: sesuaikan dengan berkas di repo]
+├── docs/                         # Screenshot untuk README
+│   ├── evaluasi-domain-baru.png
+│   └── evaluasi-acak-berstrata.png
+├── assets/
+│   ├── dashboard.css             # Gaya tampilan dashboard
+│   └── public_suffix_list.dat.gz # Public Suffix List (daftar akhiran domain)
+├── dataset/
+│   └── PhiUSIIL_Phishing_URL_Dataset.csv   # Dataset (kolom dipakai: URL, label)
+├── models/                       # DIBUAT oleh train_model.py
+│   └── random_forest_model.pkl
+└── reports/                      # DIBUAT oleh train_model.py
+    ├── evaluation_metrics.json
+    ├── feature_importance.csv
+    ├── feature_importance.png
+    └── confusion_matrix.png
 ```
+
+Folder `models/` dan `reports/` muncul setelah `train_model.py` dijalankan.
 
 ---
 
 ## Instalasi
 
-### Prasyarat
-- Python 3.9 atau lebih baru
-- `pip`
-- Git
+**Prasyarat**
+- Python **3.9+** (kode memakai `str.removesuffix`; disarankan 3.10 atau lebih baru)
+- `pip` dan Git
 
-### Langkah
+**Langkah**
 
 ```bash
 # 1. Clone repositori
@@ -307,96 +100,371 @@ cd Phishing-URL-Detector
 
 # 2. (Disarankan) buat virtual environment
 python -m venv venv
-
-# Windows
-venv\Scripts\activate
-# macOS / Linux
-source venv/bin/activate
+venv\Scripts\activate          # Windows
+# source venv/bin/activate     # macOS / Linux
 
 # 3. Pasang dependensi
 pip install -r requirements.txt
 ```
 
-Pustaka utama yang umumnya dibutuhkan :
+**Pustaka yang dipakai** (dari `import` pada kode):
 
 | Pustaka | Fungsi |
 |---|---|
-| `streamlit` | Antarmuka web |
-| `scikit-learn` | Random Forest dan metrik evaluasi |
+| `streamlit` (disarankan ≥ 1.36, karena memakai `vertical_alignment` pada `st.columns`) | Antarmuka web |
+| `scikit-learn` | Random Forest, pembagian data, metrik |
 | `pandas`, `numpy` | Pengolahan data |
-| `joblib` | Menyimpan/memuat model |
-| `matplotlib` | Melakukan Plotiing model dan data |
+| `joblib` | Simpan/muat model |
+| `matplotlib` (disarankan ≥ 3.5, karena memakai `layout="constrained"`) | Grafik laporan PNG |
+
+Jika `requirements.txt` belum ada, pasang manual:
+
+```bash
+pip install streamlit scikit-learn pandas numpy joblib matplotlib
+```
+
+**Dataset:** letakkan `PhiUSIIL_Phishing_URL_Dataset.csv` di folder `dataset/`. Dataset PhiUSIIL tersedia publik (UCI Machine Learning Repository). Hanya dua kolom yang dipakai: `URL` dan `label`.
 
 ---
 
 ## Cara Menjalankan
 
+Urutan lengkap:
+
 ```bash
+# (Opsional) lihat ringkasan dataset
+python inspect_dataset.py
+
+# Latih model + buat laporan (wajib dilakukan sekali sebelum menjalankan aplikasi)
+python train_model.py
+
+# Jalankan aplikasi
 streamlit run app.py
 ```
 
-Lalu buka browser ke:
+Buka `http://localhost:8501`. Jika port terpakai: `streamlit run app.py --server.port 8502`.
 
-```
-http://localhost:8501
-```
-
-Jika port 8501 sudah terpakai:
-
-```bash
-streamlit run app.py --server.port 8502
-```
+> Pelatihan melatih **dua model** (300 pohon masing-masing) pada data berukuran ratusan ribu URL, jadi bisa memakan waktu beberapa menit.
 
 ---
 
-## Cara Menggunakan Aplikasi
+## Cara Kerja Sistem (Alur Lengkap)
 
-### Halaman Deteksi URL
-1. Pilih **Deteksi URL** di sidebar.
-2. Masukkan URL lengkap (contoh: `https://unesa.ac.id`).
-3. Jalankan deteksi.
-4. Baca hasil: **Phishing** atau **Legitimate**.
+```
+                    ┌──────────────── PELATIHAN (train_model.py) ────────────────┐
+ dataset CSV ─► pembersihan ─► ekstraksi 25 fitur ─► bagi data ─► latih RF ─► model.pkl
+                                                                      └─► evaluation_metrics.json
 
-### Halaman Evaluasi Model
-1. Pilih **Evaluasi Model** di sidebar.
-2. Pada **Skenario evaluasi**, pilih:
-   - **Domain baru**: model yang dipakai pada halaman Deteksi.
-   - **Acak berstrata**: model pembanding (split acak 80:20).
-3. Lihat kartu metrik, confusion matrix, feature importance, ringkasan evaluasi, dan pembagian data.
+                    ┌──────────────── PREDIKSI (app.py) ──────────────────────────┐
+ URL pengguna ─► validasi ─► ekstraksi 25 fitur ─► model.pkl ─► skor ─► Phishing / Legitimate
+```
+
+**Saat pengguna memeriksa URL:**
+
+1. Pengguna mengetik URL dan menekan **Periksa URL**.
+2. `analyze_url()` memvalidasi dan menormalkan URL (menambah `http://` bila tanpa skema).
+3. Hostname dipecah memakai **Public Suffix List** untuk mengetahui domain terdaftar, jumlah subdomain, dan panjang TLD.
+4. 25 fitur dihitung dari teks URL dan disusun sebagai satu baris `DataFrame` sesuai urutan `FEATURE_COLUMNS`.
+5. `model.predict_proba()` menghasilkan probabilitas tiap kelas.
+6. Kelas dengan probabilitas tertinggi menjadi hasil. Jika kelas **0 (Phishing)** tertinggi, aplikasi menampilkan **"Berpotensi phishing"**; jika tidak, **"Tidak terindikasi phishing"**.
+7. Hasil disimpan di `st.session_state` agar tampilan tidak hilang saat halaman dirender ulang.
+
+**Konvensi label:** `0 = Phishing`, `1 = Legitimate`. Metrik precision, recall, dan F1 dihitung untuk kelas **phishing** (`pos_label=0`).
+
+> **Penting:** fitur yang dihitung saat pelatihan dan saat prediksi berasal dari **fungsi yang sama** (`analyze_url` di `feature_extraction.py`), sehingga tidak ada selisih perhitungan antara keduanya.
 
 ---
 
-## Melatih Ulang Model
+## Ekstraksi Fitur: 25 Fitur Dijelaskan
 
-Garis besar proses pelatihan:
+Semua fitur dihitung oleh `analyze_url()` dari teks URL (setelah dinormalkan). Ejaan *Degit* dan *Spacial* mengikuti nama kolom pada dataset/kode.
 
-1. **Muat dataset** URL berlabel (phishing / legitimate).
-2. **Ekstraksi/pemilihan fitur** seperti pada bagian [Fitur](#-fitur-feature-yang-digunakan-model).
-3. **Bagi data:**
-   - *Domain baru*: pembagian berdasarkan domain (misalnya `GroupShuffleSplit` dari scikit-learn) agar tidak ada domain yang sama di data latih dan uji.
-   - *Acak berstrata*: `train_test_split(test_size=0.2, stratify=y)`.
-4. **Latih** `RandomForestClassifier` pada data latih.
-5. **Evaluasi** pada data uji: accuracy, precision, recall, F1, confusion matrix, feature importance.
-6. **Simpan** model ke berkas agar dimuat oleh aplikasi Streamlit.
+### Panjang dan struktur domain
+
+| Fitur | Cara dihitung |
+|---|---|
+| `URLLength` | Jumlah karakter seluruh URL (termasuk `http://` bila ditambahkan otomatis) |
+| `DomainLength` | Panjang **hostname** huruf kecil (termasuk subdomain dan `www.`, tanpa titik di akhir) |
+| `IsDomainIP` | 1 bila hostname berupa alamat IP (IPv4/IPv6), selain itu 0 |
+| `TLDLength` | Panjang label paling kanan hostname (mis. `id` = 2). Untuk IP bernilai 0 |
+| `NoOfSubDomain` | Jumlah label di kiri **domain terdaftar**. Contoh `www.unesa.ac.id` → domain terdaftar `unesa.ac.id`, subdomain = 1. Untuk IP bernilai 0 |
+| `IsHTTPS` | 1 bila skema `https`, selain itu 0 |
+
+### Komposisi karakter
+
+| Fitur | Cara dihitung |
+|---|---|
+| `NoOfLettersInURL` | Jumlah huruf `a–z`/`A–Z` |
+| `NoOfDegitsInURL` | Jumlah digit `0–9` |
+| `LetterRatioInURL` | Huruf ÷ panjang URL |
+| `DegitRatioInURL` | Digit ÷ panjang URL |
+| `NoOfEqualsInURL` | Jumlah tanda `=` |
+| `NoOfQMarkInURL` | Jumlah tanda `?` |
+| `NoOfAmpersandInURL` | Jumlah tanda `&` |
+| `NoOfOtherSpecialCharsInURL` | Jumlah **semua** karakter non-alfanumerik (`[^a-zA-Z0-9]`), termasuk `=`, `?`, `&`, `.`, `/`, `-` |
+| `SpacialCharRatioInURL` | Karakter non-alfanumerik ÷ panjang URL |
+
+### Penyamaran dan pola mencurigakan
+
+| Fitur | Cara dihitung |
+|---|---|
+| `HasObfuscation` | 1 bila ada karakter ter-encode `%XX` (mis. `%41`) |
+| `NoOfObfuscatedChar` | Jumlah pola `%XX` |
+| `ObfuscationRatio` | Jumlah `%XX` ÷ panjang URL |
+| `HasAtSymbol` | 1 bila ada `@` di URL (trik menyembunyikan tujuan asli) |
+| `HasHyphen` | 1 bila ada `-` **di hostname** (bukan di path) |
+| `HasPort` | 1 bila URL menyebut nomor port eksplisit |
+| `HasFragment` | 1 bila ada bagian `#fragment` |
+| `SuspiciousWordCount` | Berapa kata dari daftar pantauan yang muncul di URL (tiap kata dihitung sekali) |
+| `HasPunycode` | 1 bila hostname mengandung `xn--` (domain internasional, kerap dipakai meniru domain lain) |
+| `HasEncodedChar` | 1 bila hasil `unquote(url)` berbeda dari URL asli |
+
+**Daftar kata pantauan (15):** `login`, `verify`, `verification`, `account`, `secure`, `update`, `password`, `signin`, `banking`, `confirm`, `wallet`, `payment`, `free`, `bonus`, `suspended`.
+
+Rasio bernilai 0 bila panjang URL 0 (mencegah pembagian dengan nol).
+
+### Catatan perilaku penting
+- URL **tanpa skema** (mis. `unesa.ac.id`) otomatis diberi `http://`. Akibatnya `IsHTTPS = 0` dan `URLLength` bertambah 7. Karena `IsHTTPS` adalah fitur terpenting model, **tuliskan URL lengkap dengan `https://`** bila memang memakainya.
+- Hanya skema `http` dan `https` yang diterima.
+
+---
+
+## Validasi URL
+
+URL ditolak (dengan pesan peringatan) bila:
+
+| Kondisi | Pesan |
+|---|---|
+| Kosong, mengandung spasi/karakter kontrol, atau mengandung backslash `\` | "Masukkan satu URL tanpa spasi." |
+| Skema bukan HTTP/HTTPS, atau tanpa hostname | "Gunakan URL web HTTP atau HTTPS dengan hostname lengkap." |
+| Port tidak valid (mis. `:0`, `:` kosong, kurung IPv6 salah) | "Hostname atau port tidak valid." |
+| Hostname tidak bisa di-encode IDNA | "Nama domain tidak valid." |
+| Hostname > 253 karakter, kurang dari 2 label, TLD berupa angka murni, atau label tidak sesuai aturan (huruf/angka/`-`, maks. 63 karakter, tidak diawali/diakhiri `-`) | "Masukkan nama domain lengkap atau alamat IP yang valid." |
+
+Alamat IP yang valid diterima dan ditandai `IsDomainIP = 1`.
+
+**Public Suffix List:** `assets/public_suffix_list.dat.gz` dibaca satu kali (di-*cache*), hanya bagian **ICANN** (sampai penanda `===END ICANN DOMAINS===`). Aturan biasa, wildcard (`*.`), dan pengecualian (`!`) semuanya diperhitungkan. Daftar ini membuat `unesa.ac.id` dikenali sebagai satu domain terdaftar, bukan `ac.id`.
+
+---
+
+## Pipeline Pelatihan Model
+
+`train_model.py` menjalankan tahapan berikut.
+
+### 1. Pembersihan data (`prepare`)
+
+| Tahap | Tindakan |
+|---|---|
+| 1 | Baca kolom `URL` dan `label`; `strip` spasi |
+| 2 | Buang URL kosong atau label selain 0/1 |
+| 3 | Buang URL dengan **label bertentangan** (URL sama, label berbeda) |
+| 4 | Buang **URL duplikat** |
+| 5 | Buang URL yang **gagal validasi** `analyze_url` (alasan dicatat) |
+| 6 | Ekstraksi 25 fitur dan catat **domain terdaftar** tiap URL sebagai kunci grup |
+
+Ringkasan jumlah per tahap disimpan di `reports/evaluation_metrics.json` dan tampil di aplikasi pada **Rincian pembersihan dataset**.
+
+### 2. Pembagian data
+
+| Skenario | Metode | Tujuan |
+|---|---|---|
+| `domain` (**Domain baru**) | `StratifiedGroupKFold(5, shuffle=True, random_state=42)`, **fold pertama** dipakai sebagai data uji (≈ 20%) | Satu domain tidak pernah ada di data latih dan data uji sekaligus |
+| `acak` (**Acak berstrata**) | `train_test_split(test_size=0.2, stratify=y, random_state=42)` | Model pembanding |
+
+Untuk skenario domain, ada `assert overlap == 0` yang menjamin **tidak ada domain bersama** antara data latih dan uji.
+
+### 3. Augmentasi data latih (`make_variants`)
+
+Untuk **URL legitimate pada data latih saja**, dibuat satu URL variasi per URL: subdomain `www.` dapat diganti (`www.`, kosong, `portal.`, `mail.`, `info.`, `sistem.`) dan ditambah path acak (mis. `/about`, `/index.php?id=25`, `/search?q=info&page=2`, `/login`). Tujuannya agar model tidak menyimpulkan bahwa URL legitimate selalu berupa domain polos tanpa path.
+
+- Data uji **tidak** disentuh (tetap URL asli).
+- Pengacakan memakai seed tetap (42), sehingga hasil dapat direproduksi.
+- Karena itu, angka **"URL latih"** pada aplikasi sudah **termasuk data variasi**.
+
+### 4. Pelatihan
+
+```python
+RandomForestClassifier(
+    n_estimators=300,
+    class_weight="balanced",
+    random_state=42,
+    n_jobs=-1,
+)
+```
+
+### 5. Evaluasi dan ekspor
+
+Dihitung: accuracy, precision/recall/F1 (kelas phishing), confusion matrix (`labels=[0, 1]`), dan feature importance (diurutkan menurun).
+
+| Keluaran | Isi |
+|---|---|
+| `models/random_forest_model.pkl` | Model skenario **Domain baru** (kompresi joblib level 3). Inilah model yang dipakai halaman Deteksi |
+| `reports/evaluation_metrics.json` | Metrik kedua skenario + ringkasan pembersihan |
+| `reports/feature_importance.csv` | Seluruh feature importance |
+| `reports/feature_importance.png` | Grafik 15 fitur teratas |
+| `reports/confusion_matrix.png` | Gambar confusion matrix |
+
+Model skenario acak hanya dievaluasi lalu dibuang (tidak disimpan).
+
+---
+
+## Skenario Evaluasi
+
+### 1. Domain baru (model yang dipakai aplikasi)
+Data uji berisi **domain yang belum pernah dilihat** saat latihan (*domain yang muncul di kedua kelompok: 0*). Ini meniru kondisi nyata: phishing baru biasanya memakai domain baru. Hasilnya lebih ketat dan lebih jujur.
+
+### 2. Acak berstrata (pembanding)
+Pembagian acak 80:20 dengan proporsi kelas dijaga. Domain yang sama bisa muncul di data latih dan uji, sehingga hasilnya cenderung **lebih optimis**.
+
+> Selisih antara dua skenario menunjukkan seberapa jauh skor tinggi pada pembagian acak "terlalu manis" dibanding performa pada domain baru.
+
+---
+
+## Hasil Evaluasi
+
+Angka berikut diambil dari halaman Evaluasi Model.
+
+### Tampilan hasil
+
+**Tampilan Hasil Input** (setelah memasukkan input)
+
+![Evaluasi Model - Domain baru](assets/main_page.jpeg)
+
+**Skenario Domain baru** (model yang dipakai aplikasi)
+
+![Evaluasi Model - Domain baru](assets/domain.jpeg)
+
+**Skenario Acak berstrata** (model pembanding)
+
+![Evaluasi Model - Acak berstrata](assets/acak.jpeg)
+
+### Metrik
+
+| Metrik | Domain baru | Acak berstrata |
+|---|---|---|
+| **Accuracy** | 96,13% | 98,19% |
+| **Precision phishing** | 99,68% | 99,72% |
+| **Recall phishing** | 91,24% | 96,04% |
+| **F1-score phishing** | 95,27% | 97,85% |
+
+### Confusion matrix (baris = aktual, kolom = prediksi)
+
+**Domain baru**
+
+| Aktual \ Prediksi | Phishing | Legitimate |
+|---|---|---|
+| **Phishing** | 18.342 | 1.762 |
+| **Legitimate** | 58 | 26.912 |
+
+**Acak berstrata**
+
+| Aktual \ Prediksi | Phishing | Legitimate |
+|---|---|---|
+| **Phishing** | 19.308 | 796 |
+| **Legitimate** | 54 | 26.916 |
+
+### Pembagian data
+Pada skenario Domain baru: **296.176** URL latih (termasuk data variasi) dan **47.074** URL uji. Dari **20.104** URL phishing pada data uji, **18.342** dikenali dan **1.762** terlewat.
+
+### Feature importance (8 teratas)
+
+| # | Domain baru | % | Acak berstrata | % |
+|---|---|---|---|---|
+| 1 | IsHTTPS | 37,67 | IsHTTPS | 37,91 |
+| 2 | DomainLength | 8,23 | DomainLength | 9,46 |
+| 3 | DegitRatioInURL | 8,12 | DegitRatioInURL | 7,68 |
+| 4 | NoOfDegitsInURL | 7,70 | NoOfDegitsInURL | 7,49 |
+| 5 | NoOfOtherSpecialCharsInURL | 6,03 | NoOfOtherSpecialCharsInURL | 5,73 |
+| 6 | URLLength | 5,55 | URLLength | 5,51 |
+| 7 | HasHyphen | 5,11 | NoOfSubDomain | 4,92 |
+| 8 | NoOfSubDomain | 4,44 | NoOfLettersInURL | 4,43 |
+
+### Interpretasi
+- **Precision phishing ≈ 99,7%**: bila model menyebut URL phishing, hampir pasti benar (hanya 58 URL legitimate salah ditandai pada Domain baru).
+- **Recall pada Domain baru 91,24%**: sekitar 8,76% phishing pada domain baru lolos (1.762 dari 20.104). Ini kelemahan utama.
+- **`IsHTTPS` mendominasi** (±37–38%), sehingga model sangat bergantung pada fitur ini.
+
+---
+
+## Cara Membaca Hasil Evaluasi
+
+**Confusion matrix** (kelas positif = phishing):
+
+| Istilah | Arti | Contoh (Domain baru) |
+|---|---|---|
+| TP | Phishing, diprediksi phishing | 18.342 |
+| FN | Phishing, diprediksi legitimate (**terlewat**) | 1.762 |
+| FP | Legitimate, diprediksi phishing (**salah alarm**) | 58 |
+| TN | Legitimate, diprediksi legitimate | 26.912 |
+
+```
+Accuracy  = (TP + TN) / total
+Precision = TP / (TP + FP)
+Recall    = TP / (TP + FN)
+F1-score  = 2 × Precision × Recall / (Precision + Recall)
+```
+
+Contoh Domain baru: Accuracy = (18.342 + 26.912) ÷ 47.074 = **96,13%**; Precision = 18.342 ÷ 18.400 = **99,68%**; Recall = 18.342 ÷ 20.104 = **91,24%**.
+
+**Feature importance** menunjukkan kontribusi global tiap fitur (jumlah seluruh fitur = 100%). Ini gambaran umum perilaku model, bukan penjelasan untuk satu URL tertentu, dan tidak menunjukkan arah pengaruh (mendorong ke phishing atau legitimate).
+
+**Skor model** pada halaman Deteksi adalah probabilitas yang dihasilkan Random Forest (rata-rata suara pohon), bukan jaminan kebenaran.
+
+---
+
+## Cara Kerja Halaman Aplikasi
+
+- **Pemuatan model:** `load_model()` memakai `@st.cache_resource` dan menyertakan waktu modifikasi file sebagai kunci cache, sehingga model dimuat ulang otomatis bila `train_model.py` dijalankan lagi.
+- **Model belum ada:** aplikasi menampilkan pesan *"Model belum tersedia. Jalankan python train_model.py terlebih dahulu."* lalu berhenti.
+- **Form deteksi:** memakai `st.form`; URL hanya diproses saat tombol ditekan.
+- **Grafik cincin:** bagian hijau = probabilitas Legitimate, oranye = probabilitas Phishing; angka di tengah = skor kelas yang terpilih.
+- **Format angka:** persentase dan ribuan memakai format Indonesia (`96,13%`, `296.176`).
+- **Tampilan:** gaya diambil dari `assets/dashboard.css`.
+
+---
+
+## Penjelasan Setiap File
+
+| File | Peran |
+|---|---|
+| `app.py` | Antarmuka Streamlit: halaman Deteksi URL dan Evaluasi Model |
+| `feature_extraction.py` | `FEATURE_COLUMNS`, `SUSPICIOUS_WORDS`, `suffix_rules()`, `domain_parts()`, `normalize_url()`, `analyze_url()` |
+| `train_model.py` | `prepare()`, `make_variants()`, `evaluate()`, `export_charts()`, `main()` |
+| `inspect_dataset.py` | Menampilkan jumlah baris/kolom, nama kolom, missing value, duplikasi (baris dan URL), distribusi label, dan contoh URL tiap kelas |
+
+---
+
+## Pemecahan Masalah
+
+| Masalah | Solusi |
+|---|---|
+| "Model belum tersedia" | Jalankan `python train_model.py` |
+| `FileNotFoundError` dataset | Pastikan `dataset/PhiUSIIL_Phishing_URL_Dataset.csv` ada |
+| `FileNotFoundError` `public_suffix_list.dat.gz` | Pastikan file ada di folder `assets/` |
+| `FileNotFoundError` `evaluation_metrics.json` | Jalankan ulang `train_model.py` sampai tampil "Selesai." |
+| Peringatan "Masukkan satu URL tanpa spasi." | Hapus spasi di awal/tengah URL dan jangan pakai `\` |
+| `TypeError` pada `st.columns(... vertical_alignment ...)` | Perbarui Streamlit: `pip install -U streamlit` |
+| Port 8501 terpakai | `streamlit run app.py --server.port 8502` |
 
 ---
 
 ## Keterbatasan
 
-1. **Hanya analisis struktur URL.** Model tidak membuka halaman, tidak membaca isi, dan tidak memeriksa sertifikat atau umur domain.
-2. **Ketergantungan tinggi pada `IsHTTPS`** (±37–38%). Pada kenyataannya banyak situs phishing modern sudah memakai HTTPS, sehingga fitur ini bisa kurang membedakan di masa depan, dan performa dapat turun jika pola data berubah.
-3. **Recall pada domain baru 91,24%.** Sekitar 1 dari 11 URL phishing pada domain baru bisa lolos.
-4. **Bukan pengganti perlindungan keamanan lain.** Gunakan sebagai alat bantu, bersama antivirus, *Safe Browsing*, dan kewaspadaan pengguna.
-5. **Performa bergantung pada dataset.** Hasil dapat berbeda pada data dengan distribusi yang berbeda (negara, bahasa, tren phishing terbaru).
-6. **URL yang dipendekkan** (misalnya bit.ly) dapat menyembunyikan struktur URL asli. `[ISI: apakah ditangani atau tidak]`
+1. **Hanya analisis teks URL.** Tidak memeriksa isi halaman, sertifikat SSL, umur domain, atau reputasi.
+2. **Ketergantungan tinggi pada `IsHTTPS`** (±37–38%). Banyak situs phishing modern sudah memakai HTTPS, sehingga fitur ini dapat kurang membedakan seiring waktu.
+3. **Recall Domain baru 91,24%**: sekitar 1 dari 11 URL phishing pada domain baru dapat lolos.
+4. **URL tanpa skema** otomatis dianggap `http://` (mengubah `IsHTTPS` dan `URLLength`).
+5. **URL pendek** (mis. bit.ly) menyembunyikan tujuan asli; aplikasi tidak mengikuti redirect.
+6. **Bergantung pada dataset.** Hasil dapat berbeda pada data dengan distribusi lain (negara, bahasa, tren phishing terbaru).
+7. **Bukan pengganti perlindungan lain.** Gunakan bersama antivirus, Safe Browsing, dan kewaspadaan pengguna.
 
 ---
 
 ## Pengembangan Selanjutnya
 
-- Menambah fitur berbasis konten halaman, WHOIS/umur domain, dan sertifikat SSL.
-- Menguji model lain (Gradient Boosting, XGBoost, LightGBM) sebagai pembanding.
-- Menyetel ambang batas (*threshold*) untuk menaikkan recall.
-- Menampilkan probabilitas dan penjelasan per-URL (mis. SHAP).
-- Ekstensi browser dan API untuk integrasi.
+- Fitur berbasis konten halaman, WHOIS/umur domain, dan sertifikat SSL.
+- Membandingkan model lain (Gradient Boosting, XGBoost, LightGBM).
+- Menyetel ambang keputusan untuk menaikkan recall.
+- Penjelasan per-URL (mis. SHAP).
+- Ekstensi browser dan API.
 - Deploy ke Streamlit Community Cloud.
